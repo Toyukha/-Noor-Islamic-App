@@ -32,6 +32,7 @@ object AlarmPreferences {
   private const val KEY_FLOATING_POPUP_ENABLED = "key_floating_popup_overlay_enabled"
   private const val KEY_QURAN_NIGHT_MODE = "key_quran_reader_night_mode"
   private const val KEY_QURAN_FONT_SIZE_SP = "key_quran_reader_font_size_sp"
+  private const val KEY_DAILY_ACCOUNTABILITY_ENABLED = "key_daily_accountability_enabled"
 
   fun prefs(context: Context): SharedPreferences {
     return context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -190,6 +191,13 @@ object AlarmPreferences {
     prefs(context).edit().putBoolean(KEY_FLOATING_POPUP_ENABLED, enabled).apply()
   }
 
+  fun isDailyAccountabilityEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_DAILY_ACCOUNTABILITY_ENABLED, true)
+
+  fun setDailyAccountabilityEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_DAILY_ACCOUNTABILITY_ENABLED, enabled).apply()
+  }
+
   fun isQuranNightMode(context: Context): Boolean =
     prefs(context).getBoolean(KEY_QURAN_NIGHT_MODE, false)
 
@@ -198,9 +206,9 @@ object AlarmPreferences {
   }
 
   fun getQuranFontSizeSp(context: Context): Int =
-    prefs(context).getInt(KEY_QURAN_FONT_SIZE_SP, 22).coerceIn(18, 30)
+    prefs(context).getInt(KEY_QURAN_FONT_SIZE_SP, 24).coerceIn(18, 34)
 
   fun setQuranFontSizeSp(context: Context, fontSizeSp: Int) {
-    prefs(context).edit().putInt(KEY_QURAN_FONT_SIZE_SP, fontSizeSp.coerceIn(18, 30)).apply()
+    prefs(context).edit().putInt(KEY_QURAN_FONT_SIZE_SP, fontSizeSp.coerceIn(18, 34)).apply()
   }
 }

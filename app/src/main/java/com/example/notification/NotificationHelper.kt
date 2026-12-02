@@ -11,8 +11,12 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.model.DailyVerse
 import com.example.data.model.PrayerName
+import com.example.data.model.arabicNameForDay
+import com.example.data.model.displayNameForDay
+import com.example.data.model.isFridayCalendar
 import com.example.ui.components.AlertType
 import com.example.ui.components.FloatingAlertPayload
+import java.util.Calendar
 
 object NotificationHelper {
 
@@ -21,6 +25,7 @@ object NotificationHelper {
   const val CHANNEL_QURAN = "noor_quran_reminders"
   const val CHANNEL_VERSE = "noor_daily_verse"
   const val CHANNEL_ADHKAR = "noor_adhkar_alerts"
+  const val CHANNEL_ACCOUNTABILITY = "noor_daily_accountability"
 
   fun createNotificationChannels(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -70,11 +75,21 @@ object NotificationHelper {
         enableVibration(true)
       }
 
+      val accountabilityChannel = NotificationChannel(
+        CHANNEL_ACCOUNTABILITY,
+        "Nightly Accountability Tracker (Post-Isha)",
+        NotificationManager.IMPORTANCE_HIGH
+      ).apply {
+        description = "Prompts you 30 minutes after Isha to review and update your Daily Tracker"
+        enableVibration(true)
+      }
+
       notificationManager.createNotificationChannel(prayerChannel)
       notificationManager.createNotificationChannel(fastingChannel)
       notificationManager.createNotificationChannel(quranChannel)
       notificationManager.createNotificationChannel(verseChannel)
       notificationManager.createNotificationChannel(adhkarChannel)
+      notificationManager.createNotificationChannel(accountabilityChannel)
     }
   }
 
@@ -98,17 +113,32 @@ object NotificationHelper {
   }
 
   /**
-   * 10-Minute Pre-warning notification for Solah
+   * 10-Minute Pre-warning notification for Solah with Virtue & Consequence (Jumu'ah on Fridays)
    */
-  fun showPrayerPreWarningAlert(context: Context, prayer: PrayerName, minutesRemaining: Int = 10) {
+  fun showPrayerPreWarningAlert(
+    context: Context,
+    prayer: PrayerName,
+    minutesRemaining: Int = 10,
+    isFriday: Boolean = isFridayCalendar(Calendar.getInstance())
+  ) {
+    val prayerLabel = prayer.displayNameForDay(isFriday)
+    val arabicLabel = prayer.arabicNameForDay(isFriday)
+    val isJumuah = isFriday && prayer == PrayerName.DHUHR
+    val guidance = PrayerVirtueCatalog.getGuidance(prayer, isFriday)
+    val prepLine = if (isJumuah) {
+      "Prepare ghusl, clean attire, and proceed to Jumu'ah."
+    } else {
+      "Prepare for wudu."
+    }
+
     val payload = FloatingAlertPayload(
       id = "SOLAH_${prayer.name}",
       type = AlertType.SOLAH_PRE_WARNING,
-      categoryLabel = "UPCOMING SOLAH • ${minutesRemaining}M",
-      title = "${prayer.displayName} in $minutesRemaining minutes",
-      arabicSubtitle = prayer.arabicName,
-      message = "Prepare for wudu and enter a state of calm focus before ${prayer.displayName} begins.",
-      actionLabel = "Mark Prayed",
+      categoryLabel = if (isJumuah) "BLESSED JUMU'AH • ${minutesRemaining}M" else "UPCOMING SOLAH • ${minutesRemaining}M",
+      title = "$prayerLabel in $minutesRemaining minutes",
+      arabicSubtitle = arabicLabel,
+      message = "$prepLine\n\nVirtue: ${guidance.importance}\n\nWarning: ${guidance.consequence}",
+      actionLabel = if (isJumuah) "Mark Jumu'ah Prayed" else "Mark Prayed",
       targetTab = "TODAY",
       prayerOrdinal = prayer.ordinal
     )
@@ -116,11 +146,11 @@ object NotificationHelper {
 
     val notification = NotificationCompat.Builder(context, CHANNEL_PRAYERS)
       .setSmallIcon(R.drawable.ic_stat_noor)
-      .setContentTitle("${minutesRemaining}m Until ${prayer.displayName} (${prayer.arabicName})")
-      .setContentText("Prepare for wudu and prayer. Solah begins in $minutesRemaining minutes.")
+      .setContentTitle("${minutesRemaining}m Until $prayerLabel ($arabicLabel)")
+      .setContentText("$prepLine • ${guidance.importance}")
       .setStyle(
         NotificationCompat.BigTextStyle().bigText(
-          "Prepare for wudu and prayer. ${prayer.displayName} (${prayer.arabicName}) will be called in $minutesRemaining minutes.\n\n\"Indeed, prayer has been decreed upon the believers a decree of specified times.\" (4:103)"
+          "$prayerLabel ($arabicLabel) begins in $minutesRemaining minutes. $prepLine\n\n• Why it matters: ${guidance.importance}\n\n• Do not miss it: ${guidance.consequence}"
         )
       )
       .setContentIntent(pendingIntent)
@@ -133,23 +163,32 @@ object NotificationHelper {
   }
 
   /**
-   * Exact Prayer Time Alert with Adhan Audio and Stop Control
+   * Exact Prayer Time Alert with Per-Prayer Guidance and Respectful Audio Control (Jumu'ah on Fridays)
    */
-  fun showPrayerAlert(context: Context, prayer: PrayerName) {
+  fun showPrayerAlert(
+    context: Context,
+    prayer: PrayerName,
+    isFriday: Boolean = isFridayCalendar(Calendar.getInstance())
+  ) {
     val prefs = context.getSharedPreferences("noor_app_prefs", Context.MODE_PRIVATE)
     val adhanAudioEnabled = prefs.getBoolean("key_adhan_audio_enabled", true)
+    val canPlaySound = adhanAudioEnabled && com.example.audio.SystemAudioPolicy.canPlayAutomatedReminderAudio(context)
+    val prayerLabel = prayer.displayNameForDay(isFriday)
+    val arabicLabel = prayer.arabicNameForDay(isFriday)
+    val isJumuah = isFriday && prayer == PrayerName.DHUHR
+    val guidance = PrayerVirtueCatalog.getGuidance(prayer, isFriday)
 
     val payload = FloatingAlertPayload(
       id = "EXACT_${prayer.name}",
       type = AlertType.SOLAH_EXACT,
-      categoryLabel = "ADHAN • PRAYER TIME",
-      title = "Time for ${prayer.displayName} Prayer",
-      arabicSubtitle = prayer.arabicName,
-      message = "Hayya 'alas-Salah, Hayya 'alal-Falah. Stand in serene devotion for ${prayer.displayName}.",
-      actionLabel = "Mark ${prayer.displayName} Prayed",
+      categoryLabel = if (isJumuah) "ADHAN • JUMU'AH PRAYER" else "ADHAN • PRAYER TIME",
+      title = "Time for $prayerLabel Prayer",
+      arabicSubtitle = arabicLabel,
+      message = "Stand for $prayerLabel now.\n\nVirtue: ${guidance.importance}\n\nWarning: ${guidance.consequence}",
+      actionLabel = "Mark $prayerLabel Prayed",
       targetTab = "TODAY",
       prayerOrdinal = prayer.ordinal,
-      hasStopAudio = adhanAudioEnabled
+      hasStopAudio = canPlaySound
     )
     val pendingIntent = createContentIntent(context, prayer.ordinal + 2100, payload)
 
@@ -163,26 +202,28 @@ object NotificationHelper {
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 
-    val notification = NotificationCompat.Builder(context, CHANNEL_PRAYERS)
+    val builder = NotificationCompat.Builder(context, CHANNEL_PRAYERS)
       .setSmallIcon(R.drawable.ic_stat_noor)
-      .setContentTitle("Adhan: Time for ${prayer.displayName} (${prayer.arabicName})")
-      .setContentText("Hayya 'alas-Salah, Hayya 'alal-Falah. The call to prayer is sounding.")
+      .setContentTitle("Adhan: Time for $prayerLabel ($arabicLabel)")
+      .setContentText("Hayya 'alas-Salah • ${guidance.importance}")
       .setStyle(
         NotificationCompat.BigTextStyle().bigText(
-          "The call to prayer has begun for ${prayer.displayName} (${prayer.arabicName}).\n\n\"Hayya 'alas-Salah, Hayya 'alal-Falah\"\n(Come to prayer, come to success)\n\nTap 'Stop Adhan' to silence audio."
+          "It is time for $prayerLabel ($arabicLabel) — \"Hayya 'alas-Salah, Hayya 'alal-Falah.\"\n\n• Virtue: ${guidance.importance}\n\n• Consequence of Neglect: ${guidance.consequence}"
         )
       )
       .setContentIntent(pendingIntent)
-      .addAction(android.R.drawable.ic_media_pause, "Stop Adhan", stopPendingIntent)
       .setPriority(NotificationCompat.PRIORITY_HIGH)
       .setAutoCancel(true)
-      .build()
 
-    safeNotify(context, prayer.ordinal + 100, notification)
+    if (canPlaySound) {
+      builder.addAction(android.R.drawable.ic_media_pause, "Stop Adhan", stopPendingIntent)
+    }
 
-    if (adhanAudioEnabled) {
+    safeNotify(context, prayer.ordinal + 100, builder.build())
+
+    if (canPlaySound) {
       try {
-        com.example.audio.SurahAudioService.startAdhan(context, prayer.displayName)
+        com.example.audio.SurahAudioService.startAdhan(context, prayerLabel)
       } catch (e: Exception) {
         android.util.Log.w("NotificationHelper", "Could not start Adhan service", e)
       }
@@ -571,6 +612,41 @@ object NotificationHelper {
       .build()
 
     safeNotify(context, 802, notification)
+    FloatingAlertController.showOnScreenPopup(context, payload)
+  }
+
+  /**
+   * Nightly Post-Isha Daily Accountability Tracker Check-In (30 minutes after Isha)
+   */
+  fun showDailyAccountabilityAlert(context: Context) {
+    val payload = FloatingAlertPayload(
+      id = "DAILY_ACCOUNTABILITY_CHECKIN",
+      type = AlertType.DAILY_ACCOUNTABILITY,
+      categoryLabel = "POST-ISHA ACCOUNTABILITY",
+      title = "Update Your Daily Tracker Tonight",
+      arabicSubtitle = "محاسبة النفس",
+      message = "Pause before sleep to log today's 5 prayers, Adhkar, fasting, and Quran pages in your Daily Tracker.",
+      actionLabel = "Update Tracker",
+      targetTab = "TRACKER"
+    )
+    val contentIntent = createContentIntent(context, 2960, payload)
+
+    val notification = NotificationCompat.Builder(context, CHANNEL_ACCOUNTABILITY)
+      .setSmallIcon(R.drawable.ic_stat_noor)
+      .setContentTitle("Nightly Accountability • Update Your Daily Tracker")
+      .setContentText("Check off today's prayers, Adhkar & Quran before resting tonight.")
+      .setStyle(
+        NotificationCompat.BigTextStyle().bigText(
+          "\"Take account of yourselves before you are taken to account.\" (Umar ibn al-Khattab)\n\nIsha has passed—open Noor's Daily Tracker to log your 5 Solah, Adhkar, Sawm, and Quran reading for today."
+        )
+      )
+      .setContentIntent(contentIntent)
+      .addAction(android.R.drawable.ic_input_add, "Update Tracker", contentIntent)
+      .setPriority(NotificationCompat.PRIORITY_HIGH)
+      .setAutoCancel(true)
+      .build()
+
+    safeNotify(context, 960, notification)
     FloatingAlertController.showOnScreenPopup(context, payload)
   }
 

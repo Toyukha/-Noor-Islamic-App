@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.DailyLog
 import com.example.data.model.PrayerName
+import com.example.data.model.isFridayDateString
 import com.example.ui.theme.RadiantGold
 import com.example.ui.theme.StarGold
 
@@ -93,6 +94,7 @@ fun TrackerScreen(
   modifier: Modifier = Modifier
 ) {
   var showExportSheet by remember { mutableStateOf(false) }
+  val isFriday = remember(currentDateStr) { isFridayDateString(currentDateStr) }
 
   // Digital Tasbih state
   var tasbihCount by remember { mutableStateOf(0) }
@@ -143,6 +145,7 @@ fun TrackerScreen(
       // 5 Daily Prayers Checklist Card
       PrayersTrackerCard(
         dailyLog = dailyLog,
+        isFriday = isFriday,
         onUpdateLog = onUpdateLog
       )
     }
@@ -159,6 +162,7 @@ fun TrackerScreen(
       // Dedicated High-Reward Sunnah & Nawafil Tracker Card
       NawafilTrackerCard(
         dailyLog = dailyLog,
+        isFriday = isFriday,
         onUpdateLog = onUpdateLog
       )
     }
@@ -266,6 +270,7 @@ fun DateSelectorHeader(
 @Composable
 fun PrayersTrackerCard(
   dailyLog: DailyLog,
+  isFriday: Boolean = false,
   onUpdateLog: (DailyLog) -> Unit
 ) {
   Card(
@@ -280,15 +285,34 @@ fun PrayersTrackerCard(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Text(
-          text = "Daily Prayers (Salah)",
-          style = MaterialTheme.typography.titleMedium,
-          fontWeight = FontWeight.Bold,
-          color = MaterialTheme.colorScheme.onSurface,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
           modifier = Modifier.weight(1f)
-        )
+        ) {
+          Text(
+            text = "Daily Prayers (Salah)",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+          if (isFriday) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Surface(
+              shape = RoundedCornerShape(8.dp),
+              color = RadiantGold.copy(alpha = 0.16f)
+            ) {
+              Text(
+                text = "Jumu'ah",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = RadiantGold,
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+              )
+            }
+          }
+        }
         Spacer(modifier = Modifier.width(8.dp))
         Text(
           text = "${dailyLog.completedPrayersCount}/5 Done",
@@ -309,8 +333,8 @@ fun PrayersTrackerCard(
         onCheckedChange = { onUpdateLog(dailyLog.copy(fajr = it)) }
       )
       PrayerCheckboxRow(
-        name = "Dhuhr (Noon)",
-        arabic = "الظهر",
+        name = if (isFriday) "Jumu'ah (Friday)" else "Dhuhr (Noon)",
+        arabic = if (isFriday) "الجمعة" else "الظهر",
         checked = dailyLog.dhuhr,
         onCheckedChange = { onUpdateLog(dailyLog.copy(dhuhr = it)) }
       )
@@ -339,6 +363,7 @@ fun PrayersTrackerCard(
 @Composable
 fun NawafilTrackerCard(
   dailyLog: DailyLog,
+  isFriday: Boolean = false,
   onUpdateLog: (DailyLog) -> Unit
 ) {
   Card(
@@ -468,7 +493,11 @@ fun NawafilTrackerCard(
             fontWeight = FontWeight.Bold
           )
           Text(
-            text = "2 Fajr • 4+2 Dhuhr • 2 Maghrib • 2 Isha",
+            text = if (isFriday) {
+              "2 Fajr • 4 Sunnah post-Jumu'ah • 2 Maghrib • 2 Isha"
+            } else {
+              "2 Fajr • 4+2 Dhuhr • 2 Maghrib • 2 Isha"
+            },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.outline,
             fontSize = 10.sp

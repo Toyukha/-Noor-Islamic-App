@@ -165,6 +165,23 @@ object QuranPageCatalogue {
     }?.pageNumber ?: 1
   }
 
+  fun getAyah(surahNumber: Int, ayahNumber: Int, context: Context? = null): Pair<Int, QuranAyah>? {
+    val pageNum = findPageForAyah(surahNumber, ayahNumber, context)
+    val page = getPage(pageNum, context)
+    val match = page.ayahs.firstOrNull {
+      it.surahNumber == surahNumber && it.ayahNumber == ayahNumber
+    } ?: return null
+    return pageNum to match
+  }
+
+  fun getAllPages(context: Context? = null): List<QuranPageData> {
+    if (loadedPages == null && context != null) {
+      initialize(context)
+    }
+    val map = loadedPages ?: FALLBACK_SAMPLE_CACHE
+    return map.values.sortedBy { it.pageNumber }
+  }
+
   fun isFullDatasetLoaded(): Boolean = (loadedPages?.size ?: 0) >= 604
 
   private fun packSurahAyahKey(surahNumber: Int, ayahNumber: Int): Long =

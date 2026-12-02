@@ -7,6 +7,7 @@ import com.example.data.local.QuranProgressEntity
 import com.example.data.model.DailyLog
 import com.example.data.model.DayPrayerSchedule
 import com.example.data.model.PrayerName
+import com.example.data.model.displayNameForDay
 import com.example.data.repository.NoorRepository
 import com.example.notification.AlarmPreferences
 import com.example.notification.NotificationScheduler
@@ -64,6 +65,7 @@ data class ObligationsUiState(
   val prayerAlertsEnabled: Boolean = true,
   val fastingAlertsEnabled: Boolean = true,
   val verseAlertsEnabled: Boolean = true,
+  val dailyAccountabilityEnabled: Boolean = true,
   val quranKhatmCurrentDay: Int = 1,
   val quranKhatmCompletedDays: Set<Int> = emptySet(),
   val quranKhatmDurationMonths: Int = 1,
@@ -299,6 +301,12 @@ class ObligationsViewModel(
     NotificationScheduler.rescheduleAllFromPreferences(context)
   }
 
+  fun toggleDailyAccountability(context: Context, enabled: Boolean) {
+    _uiState.value = _uiState.value.copy(dailyAccountabilityEnabled = enabled)
+    AlarmPreferences.setDailyAccountabilityEnabled(context, enabled)
+    NotificationScheduler.rescheduleAllFromPreferences(context)
+  }
+
   fun toggleFloatingPopup(context: Context, enabled: Boolean) {
     _uiState.value = _uiState.value.copy(floatingPopupEnabled = enabled)
     AlarmPreferences.setFloatingPopupEnabled(context, enabled)
@@ -326,6 +334,7 @@ class ObligationsViewModel(
       prayerAlertsEnabled = AlarmPreferences.isPrayerAlertsEnabled(context),
       fastingAlertsEnabled = AlarmPreferences.isFastingAlertsEnabled(context),
       verseAlertsEnabled = AlarmPreferences.isVerseAlertsEnabled(context),
+      dailyAccountabilityEnabled = AlarmPreferences.isDailyAccountabilityEnabled(context),
       adhanAudioEnabled = AlarmPreferences.isAdhanAudioEnabled(context),
       nightlySurahsEnabled = AlarmPreferences.isNightlySurahsEnabled(context),
       nightlySurahsHour = AlarmPreferences.getNightlySurahsHour(context),
@@ -441,13 +450,19 @@ class ObligationsViewModel(
 
     // 1. Solah 10-Minute Pre-warning: Check if minutes until prayer <= 10
     if (_uiState.value.prayerPreWarningEnabled && minutesUntil in 1..10) {
+      val prayerLabel = prayer.displayNameForDay(schedule.isFriday)
+      val prepMessage = if (schedule.isFriday && prayer == PrayerName.DHUHR) {
+        "Jumu'ah Khutbah & prayer begin in $minutesUntil mins. Prepare ghusl and head to the Masjid."
+      } else {
+        "Begins in $minutesUntil mins. Perform wudu and prepare for prayer."
+      }
       _uiState.value = _uiState.value.copy(
         activeInAppAlert = InAppAlert(
           id = "SOLAH_${prayer.name}",
           type = AlertType.SOLAH_PRE_WARNING,
-          title = "Upcoming Solah: ${prayer.displayName}",
-          message = "Begins in $minutesUntil mins. Perform wudu and prepare for prayer.",
-          actionLabel = "Mark Prayed"
+          title = "Upcoming Solah: $prayerLabel",
+          message = prepMessage,
+          actionLabel = if (schedule.isFriday && prayer == PrayerName.DHUHR) "Mark Jumu'ah Prayed" else "Mark Prayed"
         )
       )
       return

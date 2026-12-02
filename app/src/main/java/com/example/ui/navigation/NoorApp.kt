@@ -223,6 +223,7 @@ fun NoorApp(
     obligationsState.prayerAlertsEnabled,
     obligationsState.fastingAlertsEnabled,
     obligationsState.verseAlertsEnabled,
+    obligationsState.dailyAccountabilityEnabled,
     obligationsState.nightlySurahsEnabled,
     obligationsState.nightlySurahsHour,
     obligationsState.nightlySurahsMinute,
@@ -291,7 +292,7 @@ fun NoorApp(
                 label = {
                   Text(
                     text = tab.label,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis
@@ -337,6 +338,11 @@ fun NoorApp(
               obligationsViewModel.dismissInAppAlert()
             }
             AlertType.ADHKAR_REMINDER -> {
+              currentTab = NoorTab.TRACKER
+              obligationsViewModel.dismissInAppAlert()
+            }
+            AlertType.DAILY_ACCOUNTABILITY -> {
+              obligationsViewModel.selectDate(todayDateStr)
               currentTab = NoorTab.TRACKER
               obligationsViewModel.dismissInAppAlert()
             }
@@ -494,6 +500,8 @@ fun NoorApp(
                 onToggleFastingAlerts = { obligationsViewModel.toggleFastingAlerts(context, it) },
                 verseAlertsEnabled = obligationsState.verseAlertsEnabled,
                 onToggleVerseAlerts = { obligationsViewModel.toggleVerseAlerts(context, it) },
+                dailyAccountabilityEnabled = obligationsState.dailyAccountabilityEnabled,
+                onToggleDailyAccountability = { obligationsViewModel.toggleDailyAccountability(context, it) },
                 khatmMonths = obligationsState.quranKhatmDurationMonths,
                 onKhatmMonthsChange = { obligationsViewModel.setKhatmDurationMonths(it, context) },
                 quranKhatmCompletedDaysCount = obligationsState.quranKhatmCompletedDays.size,

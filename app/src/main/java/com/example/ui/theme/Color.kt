@@ -46,11 +46,47 @@ val SurfaceVariantDark = Color(0xFF243329)
 val OnSurfaceVariantDark = Color(0xFFC1CCC2)
 val OutlineDark = Color(0xFF8B958D)
 
-// Brand Specific Accents
+// Brand Specific Accents (Royal Emerald, Midnight Teal & Warm Gold)
 val RadiantGold = Color(0xFFD4AF37)
 val StarGold = Color(0xFFFCD34D)
+val WarmGoldLight = Color(0xFFF7DF94)
+val WarmGoldDeep = Color(0xFF9A7209)
 val DeepEvergreen = Color(0xFF072B1D)
 val CardHighlight = Color(0xFF204834)
 val EmeraldGreen = Color(0xFF10B981)
 val EmeraldDark = Color(0xFF041C14)
+val RoyalEmeraldMid = Color(0xFF0B4635)
+val MidnightTeal = Color(0xFF0F5257)
+val MidnightTealDeep = Color(0xFF072C33)
+val MidnightTealSoft = Color(0xFF136A6F)
+
+object NoorGradients {
+  fun heroEmeraldTeal(): androidx.compose.ui.graphics.Brush =
+    androidx.compose.ui.graphics.Brush.linearGradient(
+      colors = listOf(
+        EmeraldDark,
+        RoyalEmeraldMid,
+        MidnightTeal
+      )
+    )
+
+  fun cardWashEmeraldTeal(alpha: Float = 0.14f): androidx.compose.ui.graphics.Brush =
+    androidx.compose.ui.graphics.Brush.linearGradient(
+      colors = listOf(
+        EmeraldGreen.copy(alpha = alpha),
+        MidnightTeal.copy(alpha = alpha * 0.9f),
+        RadiantGold.copy(alpha = alpha * 0.45f)
+      )
+    )
+
+  fun goldBorderBrush(alpha: Float = 0.65f): androidx.compose.ui.graphics.Brush =
+    androidx.compose.ui.graphics.Brush.linearGradient(
+      colors = listOf(
+        StarGold.copy(alpha = alpha),
+        RadiantGold.copy(alpha = alpha * 0.85f),
+        EmeraldGreen.copy(alpha = alpha * 0.6f)
+      )
+    )
+}
+
 

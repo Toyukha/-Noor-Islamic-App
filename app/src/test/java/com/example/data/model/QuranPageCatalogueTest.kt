@@ -68,17 +68,19 @@ class QuranPageCatalogueTest {
   }
 
   @Test
-  fun `persists quran reader night mode and clamped font size preferences`() {
+  fun `defaults to cream mushaf paper with persisted night mode toggle and font size preferences`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     AlarmPreferences.prefs(context).edit().clear().commit()
 
     assertFalse(AlarmPreferences.isQuranNightMode(context))
     AlarmPreferences.setQuranNightMode(context, true)
     assertTrue(AlarmPreferences.isQuranNightMode(context))
+    AlarmPreferences.setQuranNightMode(context, false)
+    assertFalse(AlarmPreferences.isQuranNightMode(context))
 
-    assertEquals(22, AlarmPreferences.getQuranFontSizeSp(context))
-    AlarmPreferences.setQuranFontSizeSp(context, 40)
-    assertEquals(30, AlarmPreferences.getQuranFontSizeSp(context))
+    assertEquals(24, AlarmPreferences.getQuranFontSizeSp(context))
+    AlarmPreferences.setQuranFontSizeSp(context, 44)
+    assertEquals(34, AlarmPreferences.getQuranFontSizeSp(context))
     AlarmPreferences.setQuranFontSizeSp(context, 10)
     assertEquals(18, AlarmPreferences.getQuranFontSizeSp(context))
   }

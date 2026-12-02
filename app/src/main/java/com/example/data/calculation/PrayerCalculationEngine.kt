@@ -5,6 +5,7 @@ import com.example.data.model.CityLocation
 import com.example.data.model.DayPrayerSchedule
 import com.example.data.model.PrayerName
 import com.example.data.model.SinglePrayerTime
+import com.example.data.model.isFridayCalendar
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.acos
@@ -109,6 +110,7 @@ object PrayerCalculationEngine {
     val timeUntilNextFormatted = "${diffMins / 60}h ${diffMins % 60}m"
     val dateFormatted = String.format(Locale.US, "%tA, %te %tB %tY", calendar, calendar, calendar, calendar)
     val hijriFormatted = calculateEstimatedHijri(year, month, day)
+    val isFriday = isFridayCalendar(calendar)
 
     return DayPrayerSchedule(
       dateFormatted = dateFormatted,
@@ -116,7 +118,8 @@ object PrayerCalculationEngine {
       prayers = prayersList,
       sunriseTime = sunrisePrayer,
       nextPrayer = nextPrayer,
-      timeUntilNextFormatted = timeUntilNextFormatted
+      timeUntilNextFormatted = timeUntilNextFormatted,
+      isFriday = isFriday
     )
   }
 

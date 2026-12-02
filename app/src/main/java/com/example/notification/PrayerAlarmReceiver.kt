@@ -27,6 +27,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
     const val ACTION_DIRECT_PLAY_EVENING_ADHKAR = "com.example.notification.ACTION_DIRECT_PLAY_EVENING_ADHKAR"
     const val ACTION_STOP_ADHAN = "com.example.notification.ACTION_STOP_ADHAN"
     const val ACTION_NIGHTLY_SURAHS = "com.example.notification.ACTION_NIGHTLY_SURAHS"
+    const val ACTION_DAILY_ACCOUNTABILITY = "com.example.notification.ACTION_DAILY_ACCOUNTABILITY"
     const val ACTION_DAILY_VERSE = "com.example.notification.ACTION_DAILY_VERSE"
 
     const val EXTRA_PRAYER_NAME = "EXTRA_PRAYER_NAME"
@@ -173,6 +174,13 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             val dayOfYear = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
             val verse = VerseCatalogue.getVerseForDayOfYear(dayOfYear)
             NotificationHelper.showDailyVerseNotification(context, verse)
+          }
+          NotificationScheduler.rescheduleAllFromPreferences(context)
+        }
+
+        ACTION_DAILY_ACCOUNTABILITY -> {
+          if (AlarmPreferences.isDailyAccountabilityEnabled(context)) {
+            NotificationHelper.showDailyAccountabilityAlert(context)
           }
           NotificationScheduler.rescheduleAllFromPreferences(context)
         }

@@ -27,7 +27,9 @@ import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.NightsStay
@@ -39,6 +41,10 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.VolunteerActivism
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.data.calculation.QiblaCalculator
 import com.example.data.model.PrayerName
 import com.example.notification.NotificationHelper
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -130,6 +136,8 @@ fun SettingsScreen(
   onToggleFastingAlerts: (Boolean) -> Unit = {},
   verseAlertsEnabled: Boolean = true,
   onToggleVerseAlerts: (Boolean) -> Unit = {},
+  dailyAccountabilityEnabled: Boolean = true,
+  onToggleDailyAccountability: (Boolean) -> Unit = {},
   khatmMonths: Int = 1,
   onKhatmMonthsChange: (Int) -> Unit = {},
   quranKhatmCompletedDaysCount: Int = 0,
@@ -147,6 +155,7 @@ fun SettingsScreen(
   var showMethodDialog by remember { mutableStateOf(false) }
   var showQuranTimeDialog by remember { mutableStateOf(false) }
   var showPrivacyPolicyModal by remember { mutableStateOf(false) }
+  var showQiblaDialog by remember { mutableStateOf(false) }
 
   var citySearchQuery by remember { mutableStateOf("") }
   var cityRegionFilter by remember { mutableStateOf("All") }
@@ -580,6 +589,27 @@ fun SettingsScreen(
             subtitle = PrayerCalculationEngine.getMethodByName(currentMethod).displayName,
             onClick = { showMethodDialog = true }
           )
+
+          Spacer(modifier = Modifier.height(12.dp))
+
+          // Relocated Qiblah Direction Compass Row
+          val qiblaCityLocation = remember(currentCity) {
+            PrayerCalculationEngine.getCityByName(currentCity)
+          }
+          val qiblaBearing = remember(qiblaCityLocation) {
+            QiblaCalculator.calculateQiblaBearingDegrees(
+              qiblaCityLocation.latitude,
+              qiblaCityLocation.longitude
+            ).toInt()
+          }
+          Box(modifier = Modifier.testTag("settings_qibla_compass_row")) {
+            SettingClickableRow(
+              icon = Icons.Default.Explore,
+              title = "Qiblah Direction Compass",
+              subtitle = "$currentCity • Kaaba Bearing $qiblaBearing°",
+              onClick = { showQiblaDialog = true }
+            )
+          }
         }
       }
     }
@@ -864,7 +894,9 @@ fun SettingsScreen(
               }
               OutlinedButton(
                 onClick = {
-                  com.example.audio.SurahAudioService.startAdhan(context, "Dhuhr")
+                  val isFri = com.example.data.model.isFridayCalendar(java.util.Calendar.getInstance())
+                  val label = if (isFri) "Jumu'ah" else "Dhuhr"
+                  com.example.audio.SurahAudioService.startAdhan(context, label)
                 },
                 shape = RoundedCornerShape(8.dp),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
@@ -951,6 +983,37 @@ fun SettingsScreen(
             )
           }
 
+          Spacer(modifier = Modifier.height(12.dp))
+
+          // 3c. Nightly Daily Accountability Tracker (30m post-Isha)
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Nightly Accountability Tracker",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+              Text(
+                text = "Reminds you 30 minutes after Isha to update your Daily Tracker",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Switch(
+              checked = dailyAccountabilityEnabled,
+              onCheckedChange = { onToggleDailyAccountability(it) },
+              colors = SwitchDefaults.colors(checkedThumbColor = MaterialTheme.colorScheme.primary),
+              modifier = Modifier.testTag("toggle_daily_accountability")
+            )
+          }
+
           Spacer(modifier = Modifier.height(14.dp))
 
           // 4. Custom Quran Recitation Reminder Time
@@ -973,14 +1036,17 @@ fun SettingsScreen(
           Spacer(modifier = Modifier.height(8.dp))
           Button(
             onClick = {
+              val isFri = com.example.data.model.isFridayCalendar(java.util.Calendar.getInstance())
+              val previewTitle = if (isFri) "Jumu'ah begins in 10 minutes" else "Dhuhr begins in 10 minutes"
+              val previewArabic = if (isFri) "الجمعة" else "الظهر"
               val previewPayload = FloatingAlertPayload(
                 id = "PREVIEW_FLOATING_POPUP",
                 type = AlertType.SOLAH_PRE_WARNING,
                 categoryLabel = "ON-SCREEN PREVIEW • NOOR",
-                title = "Dhuhr begins in 10 minutes",
-                arabicSubtitle = "الظهر",
+                title = previewTitle,
+                arabicSubtitle = previewArabic,
                 message = "Floating alerts appear cleanly centered on your screen without taking over the whole display.",
-                actionLabel = "Mark Prayed",
+                actionLabel = if (isFri) "Mark Jumu'ah Prayed" else "Mark Prayed",
                 targetTab = "TODAY",
                 prayerOrdinal = PrayerName.DHUHR.ordinal
               )
@@ -1759,6 +1825,61 @@ fun SettingsScreen(
     PrivacyPolicyModal(
       onDismiss = { showPrivacyPolicyModal = false }
     )
+  }
+
+  if (showQiblaDialog) {
+    val qiblaCityLocation = remember(currentCity) {
+      PrayerCalculationEngine.getCityByName(currentCity)
+    }
+    Dialog(
+      onDismissRequest = { showQiblaDialog = false },
+      properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+      Surface(
+        color = Color(0xFF041C14),
+        modifier = Modifier
+          .fillMaxSize()
+          .statusBarsPadding()
+          .testTag("settings_qibla_dialog")
+      ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .background(Color(0xFF08241B))
+              .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
+              text = "Qiblah Direction Compass",
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+              color = RadiantGold
+            )
+            androidx.compose.material3.IconButton(
+              onClick = { showQiblaDialog = false },
+              modifier = Modifier.size(48.dp).testTag("settings_qibla_close_btn")
+            ) {
+              Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = "Close Qiblah Compass",
+                tint = RadiantGold
+              )
+            }
+          }
+
+          QiblaScreen(
+            cityLocation = qiblaCityLocation,
+            onNavigateToCitySettings = {
+              showQiblaDialog = false
+              showCityDialog = true
+            },
+            modifier = Modifier.weight(1f)
+          )
+        }
+      }
+    }
   }
 }
 

@@ -102,8 +102,9 @@ fun WeeklyConsistencyChart(
       val completed = mutableListOf<String>()
       val missing = mutableListOf<String>()
 
+      val middayLabel = if (dayCal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY) "Jumu'ah" else "Dhuhr"
       if (log?.fajr == true) completed.add("Fajr") else missing.add("Fajr")
-      if (log?.dhuhr == true) completed.add("Dhuhr") else missing.add("Dhuhr")
+      if (log?.dhuhr == true) completed.add(middayLabel) else missing.add(middayLabel)
       if (log?.asr == true) completed.add("Asr") else missing.add("Asr")
       if (log?.maghrib == true) completed.add("Maghrib") else missing.add("Maghrib")
       if (log?.isha == true) completed.add("Isha") else missing.add("Isha")

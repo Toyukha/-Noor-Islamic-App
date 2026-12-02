@@ -119,9 +119,10 @@ fun RechartsWeeklyReportDashboard(
       val readable = readableFormat.format(dayCal.time)
       val log = weeklyLogs.find { it.date == dStr }
 
+      val isFriday = dayCal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
       val prayers = listOf(
         "Fajr" to (log?.fajr == true),
-        "Dhuhr" to (log?.dhuhr == true),
+        (if (isFriday) "Jumu'ah" else "Dhuhr") to (log?.dhuhr == true),
         "Asr" to (log?.asr == true),
         "Maghrib" to (log?.maghrib == true),
         "Isha" to (log?.isha == true)

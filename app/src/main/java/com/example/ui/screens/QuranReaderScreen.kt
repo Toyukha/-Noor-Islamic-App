@@ -4,11 +4,11 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,9 +17,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,10 +30,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -45,8 +45,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -96,11 +96,21 @@ import com.example.data.model.QuranAyah
 import com.example.data.model.QuranKhatmPlanCatalogue
 import com.example.data.model.QuranPageCatalogue
 import com.example.notification.AlarmPreferences
+import com.example.ui.components.ArabicHarakaatFormatter
 import com.example.ui.components.GoldHairlineDivider
+import com.example.ui.components.QuranJuzAudioCard
+import com.example.ui.components.QuranSearchHubCard
+import com.example.ui.components.QuranSearchModalDialog
 import com.example.ui.components.islamicGeometricWatermark
+import com.example.ui.theme.AmiriQuranFontFamily
+import com.example.ui.theme.ClassicMushafFontFamily
 import com.example.ui.theme.EmeraldDark
 import com.example.ui.theme.EmeraldGreen
+import com.example.ui.theme.MidnightTealDeep
+import com.example.ui.theme.NoorGradients
 import com.example.ui.theme.RadiantGold
+import com.example.ui.theme.RoyalEmeraldMid
+import com.example.ui.theme.StarGold
 
 @Composable
 fun QuranReaderScreen(
@@ -132,6 +142,7 @@ fun QuranReaderScreen(
   var activeViewingPageNumber by remember(selectedDay, currentMonths) {
     mutableIntStateOf((initialTargetPage ?: split.startPage).coerceIn(1, QuranKhatmPlanCatalogue.TOTAL_MUSHAF_PAGES))
   }
+  var highlightedAyahTarget by remember { mutableStateOf<Pair<Int, Int>?>(null) }
 
   val totalCompletedPages = remember(completedDays, currentMonths) {
     completedDays.sumOf { day ->
@@ -167,14 +178,19 @@ fun QuranReaderScreen(
       isFullPageReaderOpen = false
     }
     // ==========================================
-    // TRUE FULL-SCREEN DAY/NIGHT ARABIC MUSHAF READER VIEW
+    // TRUE FULL-SCREEN NIGHT-MODE ARABIC MUSHAF READER VIEW
     // ==========================================
     FullPageArabicMushafView(
-      split = split,
       activeViewingPageNumber = activeViewingPageNumber,
       isDayCompleted = isCurrentDayCompleted,
+      highlightedAyahTarget = highlightedAyahTarget,
+      onJumpToTarget = { targetPage, targetSurah, targetAyah ->
+        activeViewingPageNumber = targetPage.coerceIn(1, QuranKhatmPlanCatalogue.TOTAL_MUSHAF_PAGES)
+        highlightedAyahTarget = targetSurah to targetAyah
+      },
       onPageChange = { newPage ->
         activeViewingPageNumber = newPage.coerceIn(1, QuranKhatmPlanCatalogue.TOTAL_MUSHAF_PAGES)
+        highlightedAyahTarget = null
       },
       onToggleDayComplete = {
         onToggleDayComplete(selectedDay, split.totalPages)
@@ -186,32 +202,44 @@ fun QuranReaderScreen(
     )
   } else {
     // ==========================================
-    // 30-DAY KHATM OVERVIEW & SELECTION HUB
+    // PERMANENT NIGHT-MODE KHATM OVERVIEW & HUB
     // ==========================================
-    LazyColumn(
+    Box(
       modifier = modifier
         .fillMaxSize()
-        .padding(horizontal = 16.dp),
-      verticalArrangement = Arrangement.spacedBy(16.dp)
+        .background(
+          Brush.verticalGradient(
+            colors = listOf(Color(0xFF060E0B), EmeraldDark, MidnightTealDeep)
+          )
+        )
+        .testTag("quran_khatm_night_hub")
     ) {
-      item {
-        Spacer(modifier = Modifier.height(6.dp))
+      LazyColumn(
+        modifier = Modifier
+          .fillMaxSize()
+          .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+      ) {
+        item {
+          Spacer(modifier = Modifier.height(6.dp))
 
-        // 30-Day Khatm Hero Banner
-        Card(
-          shape = RoundedCornerShape(22.dp),
-          colors = CardDefaults.cardColors(containerColor = EmeraldDark),
-          modifier = Modifier
-            .fillMaxWidth()
-            .border(1.5.dp, RadiantGold.copy(alpha = 0.7f), RoundedCornerShape(22.dp))
-            .testTag("quran_khatm_hero_banner")
-        ) {
-          Box(
+          // 30-Day Khatm Hero Banner
+          Card(
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
             modifier = Modifier
               .fillMaxWidth()
-              .islamicGeometricWatermark(tint = RadiantGold, alpha = 0.14f)
-              .padding(18.dp)
+              .clip(RoundedCornerShape(22.dp))
+              .background(NoorGradients.heroEmeraldTeal())
+              .border(1.5.dp, RadiantGold.copy(alpha = 0.7f), RoundedCornerShape(22.dp))
+              .testTag("quran_khatm_hero_banner")
           ) {
+            Box(
+              modifier = Modifier
+                .fillMaxWidth()
+                .islamicGeometricWatermark(tint = RadiantGold, alpha = 0.14f)
+                .padding(18.dp)
+            ) {
             Column {
               Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -366,6 +394,17 @@ fun QuranReaderScreen(
         }
       }
 
+      // Offline Quran Search Index Card (Surah number/name, Surah:Ayah, Arabic text)
+      item {
+        QuranSearchHubCard(
+          onJumpToVerse = { targetPage, targetSurah, targetAyah ->
+            activeViewingPageNumber = targetPage.coerceIn(1, QuranKhatmPlanCatalogue.TOTAL_MUSHAF_PAGES)
+            highlightedAyahTarget = targetSurah to targetAyah
+            isFullPageReaderOpen = true
+          }
+        )
+      }
+
       // Khatm Day Carousel Bar
       item {
         Column {
@@ -377,12 +416,13 @@ fun QuranReaderScreen(
             Text(
               text = "Select Daily Portion",
               style = MaterialTheme.typography.titleSmall,
-              fontWeight = FontWeight.Bold
+              fontWeight = FontWeight.Bold,
+              color = Color(0xFFEDE6D5)
             )
             Text(
               text = "${split.totalPages} Pages Daily",
               style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.primary,
+              color = StarGold,
               fontWeight = FontWeight.SemiBold
             )
           }
@@ -401,14 +441,18 @@ fun QuranReaderScreen(
                   .clip(CircleShape)
                   .background(
                     when {
-                      isSelected -> MaterialTheme.colorScheme.primary
-                      isCompleted -> EmeraldGreen.copy(alpha = 0.2f)
-                      else -> MaterialTheme.colorScheme.surfaceVariant
+                      isSelected -> RoyalEmeraldMid
+                      isCompleted -> EmeraldGreen.copy(alpha = 0.22f)
+                      else -> Color(0xFF10221B)
                     }
                   )
                   .border(
                     width = if (isSelected) 2.dp else 1.dp,
-                    color = if (isSelected) RadiantGold else Color.Transparent,
+                    color = when {
+                      isSelected -> RadiantGold
+                      isCompleted -> EmeraldGreen.copy(alpha = 0.55f)
+                      else -> Color(0xFF234536)
+                    },
                     shape = CircleShape
                   )
                   .clickable {
@@ -432,7 +476,7 @@ fun QuranReaderScreen(
                     text = "$day",
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                    color = if (isSelected) StarGold else Color(0xFFEDE6D5)
                   )
                 }
               }
@@ -445,7 +489,8 @@ fun QuranReaderScreen(
       item {
         Card(
           shape = RoundedCornerShape(20.dp),
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+          colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1B16)),
+          border = BorderStroke(1.dp, RadiantGold.copy(alpha = 0.3f)),
           elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
           modifier = Modifier.fillMaxWidth().testTag("quran_day_details_card")
         ) {
@@ -460,13 +505,14 @@ fun QuranReaderScreen(
                   text = "Day $selectedDay Split (${split.juzLabel})",
                   style = MaterialTheme.typography.titleMedium,
                   fontWeight = FontWeight.Bold,
+                  color = Color(0xFFEDE6D5),
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis
                 )
                 Text(
                   text = split.surahsSummary,
                   style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  color = Color(0xFFA9BEB4),
                   maxLines = 2,
                   overflow = TextOverflow.Ellipsis
                 )
@@ -476,7 +522,7 @@ fun QuranReaderScreen(
 
               Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = if (isCurrentDayCompleted) EmeraldGreen.copy(alpha = 0.15f) else MaterialTheme.colorScheme.primaryContainer
+                color = if (isCurrentDayCompleted) EmeraldGreen.copy(alpha = 0.18f) else Color(0xFF153126)
               ) {
                 Row(
                   verticalAlignment = Alignment.CenterVertically,
@@ -485,7 +531,7 @@ fun QuranReaderScreen(
                   Icon(
                     imageVector = if (isCurrentDayCompleted) Icons.Default.CheckCircle else Icons.Default.Bookmark,
                     contentDescription = null,
-                    tint = if (isCurrentDayCompleted) EmeraldGreen else MaterialTheme.colorScheme.primary,
+                    tint = if (isCurrentDayCompleted) EmeraldGreen else StarGold,
                     modifier = Modifier.size(14.dp)
                   )
                   Spacer(modifier = Modifier.width(4.dp))
@@ -493,7 +539,7 @@ fun QuranReaderScreen(
                     text = if (isCurrentDayCompleted) "Completed" else "Pgs ${split.startPage}–${split.endPage}",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = if (isCurrentDayCompleted) EmeraldGreen else MaterialTheme.colorScheme.primary,
+                    color = if (isCurrentDayCompleted) EmeraldGreen else StarGold,
                     maxLines = 1,
                     softWrap = false
                   )
@@ -508,7 +554,7 @@ fun QuranReaderScreen(
               modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                .background(Color(0xFF142720))
                 .padding(10.dp),
               verticalAlignment = Alignment.CenterVertically
             ) {
@@ -524,7 +570,7 @@ fun QuranReaderScreen(
                 style = MaterialTheme.typography.bodySmall,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface
+                color = Color(0xFFEDE6D5)
               )
             }
 
@@ -538,8 +584,8 @@ fun QuranReaderScreen(
               },
               shape = RoundedCornerShape(14.dp),
               colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
+                containerColor = EmeraldGreen,
+                contentColor = Color(0xFF031A12)
               ),
               modifier = Modifier
                 .fillMaxWidth()
@@ -567,12 +613,14 @@ fun QuranReaderScreen(
             OutlinedButton(
               onClick = { onToggleDayComplete(selectedDay, split.totalPages) },
               shape = RoundedCornerShape(14.dp),
+              border = BorderStroke(1.dp, RadiantGold.copy(alpha = 0.6f)),
+              colors = ButtonDefaults.outlinedButtonColors(contentColor = StarGold),
               modifier = Modifier.fillMaxWidth().testTag("toggle_khatm_day_btn")
             ) {
               Icon(
                 imageVector = if (isCurrentDayCompleted) Icons.Default.CheckCircle else Icons.Default.Check,
                 contentDescription = null,
-                tint = if (isCurrentDayCompleted) EmeraldGreen else MaterialTheme.colorScheme.primary,
+                tint = if (isCurrentDayCompleted) EmeraldGreen else StarGold,
                 modifier = Modifier.size(18.dp)
               )
               Spacer(modifier = Modifier.width(8.dp))
@@ -587,65 +635,17 @@ fun QuranReaderScreen(
         }
       }
 
-      // Daily Prompt Notification Setup Card
+      // Dedicated Juz-by-Juz Full Abdul Basit Offline MP3 Quran Card
       item {
-        Card(
-          shape = RoundedCornerShape(20.dp),
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-          modifier = Modifier.fillMaxWidth()
-        ) {
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .clickable { onScheduleReminder() }
-              .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-          ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-              Box(
-                modifier = Modifier
-                  .size(36.dp)
-                  .clip(CircleShape)
-                  .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center
-              ) {
-                Icon(
-                  imageVector = Icons.Default.NotificationsActive,
-                  contentDescription = null,
-                  tint = MaterialTheme.colorScheme.primary,
-                  modifier = Modifier.size(18.dp)
-                )
-              }
-              Spacer(modifier = Modifier.width(10.dp))
-              Column {
-                Text(
-                  text = "Daily Quran Reading Notification",
-                  style = MaterialTheme.typography.bodyMedium,
-                  fontWeight = FontWeight.Bold
-                )
-                Text(
-                  text = "Sends your daily page split prompt automatically",
-                  style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.outline
-                )
-              }
-            }
-            Icon(
-              imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-              contentDescription = null,
-              tint = MaterialTheme.colorScheme.outline,
-              modifier = Modifier.size(16.dp)
-            )
-          }
-        }
+        QuranJuzAudioCard(audioPlayer = audioPlayer)
       }
 
       // Sunnah Audio Shortcuts (Al-Mulk & Al-Kahf)
       item {
         Card(
           shape = RoundedCornerShape(20.dp),
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+          colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1B16)),
+          border = BorderStroke(1.dp, RadiantGold.copy(alpha = 0.25f)),
           elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
           modifier = Modifier.fillMaxWidth()
         ) {
@@ -653,12 +653,13 @@ fun QuranReaderScreen(
             Text(
               text = "Sunnah Recitations",
               style = MaterialTheme.typography.titleSmall,
-              fontWeight = FontWeight.Bold
+              fontWeight = FontWeight.Bold,
+              color = Color(0xFFEDE6D5)
             )
             Text(
               text = "Offline High-Quality Mishary Alafasy Recitations",
               style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant
+              color = Color(0xFF9DB5AA)
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -668,7 +669,7 @@ fun QuranReaderScreen(
               modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                .background(Color(0xFF142720))
                 .clickable { audioPlayer.playSurah(SurahAudioCatalog.SURAH_MULK) }
                 .padding(12.dp),
               verticalAlignment = Alignment.CenterVertically,
@@ -682,13 +683,13 @@ fun QuranReaderScreen(
                   modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .background(RadiantGold.copy(alpha = 0.2f)),
+                    .background(RadiantGold.copy(alpha = 0.18f)),
                   contentAlignment = Alignment.Center
                 ) {
                   Icon(
                     imageVector = Icons.Default.PlayArrow,
                     contentDescription = "Play",
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = StarGold,
                     modifier = Modifier.size(20.dp)
                   )
                 }
@@ -698,13 +699,14 @@ fun QuranReaderScreen(
                     text = "Surah Al-Mulk (8:30 PM)",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
+                    color = Color(0xFFEDE6D5),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                   )
                   Text(
                     text = "30 verses • Protection from grave",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Color(0xFF9DB5AA),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                   )
@@ -717,7 +719,7 @@ fun QuranReaderScreen(
                 text = "سورة الملك",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+                color = StarGold,
                 maxLines = 1,
                 softWrap = false
               )
@@ -730,7 +732,7 @@ fun QuranReaderScreen(
               modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                .background(Color(0xFF142720))
                 .clickable { audioPlayer.playSurah(SurahAudioCatalog.SURAH_KAHF) }
                 .padding(12.dp),
               verticalAlignment = Alignment.CenterVertically,
@@ -744,13 +746,13 @@ fun QuranReaderScreen(
                   modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .background(RadiantGold.copy(alpha = 0.2f)),
+                    .background(RadiantGold.copy(alpha = 0.18f)),
                   contentAlignment = Alignment.Center
                 ) {
                   Icon(
                     imageVector = Icons.Default.PlayArrow,
                     contentDescription = "Play",
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = StarGold,
                     modifier = Modifier.size(20.dp)
                   )
                 }
@@ -760,13 +762,14 @@ fun QuranReaderScreen(
                     text = "Surah Al-Kahf (Friday)",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
+                    color = Color(0xFFEDE6D5),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                   )
                   Text(
                     text = "110 verses • Light between Fridays",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Color(0xFF9DB5AA),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                   )
@@ -779,7 +782,7 @@ fun QuranReaderScreen(
                 text = "سورة الكهف",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+                color = StarGold,
                 maxLines = 1,
                 softWrap = false
               )
@@ -791,21 +794,23 @@ fun QuranReaderScreen(
       item {
         Spacer(modifier = Modifier.height(16.dp))
       }
+      }
     }
   }
 }
 
 /**
- * Immersive Full-Screen Arabic Mushaf Reader Component.
- * Displays authentic Uthmani scripture for every Madani Mushaf page (1..604),
- * supports Day & Night reading themes, adjustable Arabic font size, horizontal page swipe,
- * and tap-to-hide navigation bars for distraction-free reading.
+ * Immersive Full-Screen Classic Madani Mushaf Reader.
+ * Renders edge-to-edge warm cream Mushaf paper (with Night Mode toggle), crisp monochrome
+ * Amiri Quran calligraphy, full Uthmani diacritics & waqf marks, emerald-teal Ayah medallions (۝١٣),
+ * and justified RTL text flow across all 604 pages.
  */
 @Composable
 private fun FullPageArabicMushafView(
-  split: DailyQuranSplit,
   activeViewingPageNumber: Int,
   isDayCompleted: Boolean,
+  highlightedAyahTarget: Pair<Int, Int>?,
+  onJumpToTarget: (Int, Int, Int) -> Unit,
   onPageChange: (Int) -> Unit,
   onToggleDayComplete: () -> Unit,
   onCloseReader: () -> Unit,
@@ -820,15 +825,70 @@ private fun FullPageArabicMushafView(
 
   var isNightMode by remember { mutableStateOf(AlarmPreferences.isQuranNightMode(context)) }
   var arabicFontSizeSp by remember { mutableIntStateOf(AlarmPreferences.getQuranFontSizeSp(context)) }
-  var showControls by remember { mutableStateOf(true) }
+  var showControls by remember { mutableStateOf(false) }
+  var showSearchModal by remember { mutableStateOf(false) }
   var dragAccumulator by remember { mutableFloatStateOf(0f) }
 
-  val scrollState = rememberScrollState()
-  LaunchedEffect(activeViewingPageNumber) {
-    scrollState.scrollTo(0)
+  // Classic Cream Paper vs Night Mode Palette
+  val paperBg = if (isNightMode) Color(0xFF0C1310) else Color(0xFFFAF4E6)
+  val arabicInkColor = if (isNightMode) Color(0xFFF2EDE0) else Color(0xFF141414)
+  val accentEmerald = if (isNightMode) Color(0xFF4ADE80) else Color(0xFF0E7B5E)
+  val chromeBg = if (isNightMode) Color(0xFF121C18) else Color(0xFFF2EAD5)
+  val subtleHairline = if (isNightMode) Color(0xFF23382F) else Color(0xFFE0D5BC)
+  val subtleHeaderBg = if (isNightMode) Color(0xFF080D0B) else Color(0xFF1B1B1B)
+  val surahBannerBg = if (isNightMode) Color(0xFF13261F) else Color(0xFFECE2CA)
+  val chromeTextColor = if (isNightMode) Color(0xFFF2EDE0) else Color(0xFF1A2822)
+  val highlightTint = if (isNightMode) Color(0x384ADE80) else Color(0x280E7B5E)
+
+  val surahSegments = remember(pageData) {
+    buildSurahSegmentsForPage(pageData.ayahs)
   }
 
-  // Hide Android status bar & system navigation bars while reading full-screen
+  val flatItems = remember(surahSegments, highlightedAyahTarget) {
+    buildList<MushafListItem> {
+      surahSegments.forEachIndexed { segIdx, segment ->
+        if (segIdx > 0) {
+          add(MushafListItem.SpacerItem("seg_gap_$segIdx"))
+        }
+        if (segment.startsSurah) {
+          add(
+            MushafListItem.SurahBannerItem(
+              key = "banner_${segment.surahNumber}_$segIdx",
+              surahNameArabic = segment.surahNameArabic,
+              showBismillah = segment.showBismillahBanner
+            )
+          )
+        }
+        add(
+          MushafListItem.SurahParagraphItem(
+            key = "para_${segment.surahNumber}_$segIdx",
+            ayahs = segment.ayahs
+          )
+        )
+      }
+      add(MushafListItem.FooterItem("footer_$activeViewingPageNumber"))
+    }
+  }
+
+  val listState = rememberLazyListState()
+  LaunchedEffect(activeViewingPageNumber, highlightedAyahTarget) {
+    val target = highlightedAyahTarget
+    if (target != null) {
+      val idx = flatItems.indexOfFirst { item ->
+        item is MushafListItem.SurahParagraphItem &&
+          item.ayahs.any { it.surahNumber == target.first && it.ayahNumber == target.second }
+      }
+      if (idx >= 0) {
+        listState.animateScrollToItem(idx)
+      } else {
+        listState.scrollToItem(0)
+      }
+    } else {
+      listState.scrollToItem(0)
+    }
+  }
+
+  // Keep status bar clean and immersive while reading
   DisposableEffect(view) {
     val window = context.findActivity()?.window
     val controller = window?.let { WindowCompat.getInsetsController(it, view) }
@@ -846,39 +906,19 @@ private fun FullPageArabicMushafView(
     }
   }
 
-  // Animated Day / Night Mushaf Colors
-  val screenBg by animateColorAsState(
-    targetValue = if (isNightMode) Color(0xFF070C0A) else Color(0xFFF6EFE0),
-    label = "mushafScreenBg"
-  )
-  val pageCardBg by animateColorAsState(
-    targetValue = if (isNightMode) Color(0xFF0E1713) else Color(0xFFFFFBF2),
-    label = "mushafPageCardBg"
-  )
-  val arabicInkColor by animateColorAsState(
-    targetValue = if (isNightMode) Color(0xFFEDE6D5) else Color(0xFF1A1A1A),
-    label = "mushafInkColor"
-  )
-  val basmalahTint by animateColorAsState(
-    targetValue = if (isNightMode) RadiantGold.copy(alpha = 0.92f) else EmeraldDark,
-    label = "mushafBasmalahTint"
-  )
-  val chromeBarColor by animateColorAsState(
-    targetValue = if (isNightMode) Color(0xFF0B1410) else EmeraldDark,
-    label = "mushafChromeBar"
-  )
-  val pageBorderGold = if (isNightMode) RadiantGold.copy(alpha = 0.55f) else RadiantGold
-
-  val surahSegments = remember(pageData) {
-    buildSurahSegmentsForPage(pageData.ayahs)
+  if (showSearchModal) {
+    QuranSearchModalDialog(
+      onDismiss = { showSearchModal = false },
+      onJumpToVerse = { targetPage, targetSurah, targetAyah ->
+        onJumpToTarget(targetPage, targetSurah, targetAyah)
+      }
+    )
   }
-
-  val isWithinDailySplit = activeViewingPageNumber in split.startPage..split.endPage
 
   Box(
     modifier = modifier
       .fillMaxSize()
-      .background(screenBg)
+      .background(paperBg)
       .pointerInput(activeViewingPageNumber) {
         detectHorizontalDragGestures(
           onDragStart = { dragAccumulator = 0f },
@@ -903,170 +943,180 @@ private fun FullPageArabicMushafView(
       }
       .testTag("full_page_mushaf_view")
   ) {
-    // Edge-to-Edge Scrollable Mushaf Body
-    Column(
-      modifier = Modifier
-        .fillMaxSize()
-        .verticalScroll(scrollState)
-        .padding(
-          start = 10.dp,
-          end = 10.dp,
-          top = if (showControls) 78.dp else 14.dp,
-          bottom = if (showControls) 152.dp else 22.dp
-        )
-    ) {
-      // Ornate Double Gold Border Container
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .clip(RoundedCornerShape(14.dp))
-          .border(2.dp, pageBorderGold, RoundedCornerShape(14.dp))
-          .padding(3.dp)
-      ) {
+    Column(modifier = Modifier.fillMaxSize()) {
+      // Quiet slim Mushaf header strip matching screenshot top aesthetic
+      if (!showControls) {
         Box(
           modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .border(1.dp, pageBorderGold.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
-            .background(pageCardBg)
-            .padding(horizontal = 16.dp, vertical = 18.dp)
+            .background(subtleHeaderBg)
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .testTag("mushaf_slim_top_strip")
         ) {
-          Column(
+          Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
           ) {
-            surahSegments.forEachIndexed { segIndex, segment ->
-              if (segIndex > 0) {
-                Spacer(modifier = Modifier.height(16.dp))
-              }
+            Text(
+              text = pageData.surahNameArabic,
+              fontFamily = ClassicMushafFontFamily,
+              color = Color(0xFFE7DFCC),
+              fontSize = 13.sp,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
+            Text(
+              text = "صفحة ${toArabicNumerals(activeViewingPageNumber)} ، الجزء ${toArabicNumerals(pageData.juzNumber)}",
+              fontFamily = ClassicMushafFontFamily,
+              color = Color(0xFFE7DFCC),
+              fontSize = 13.sp,
+              maxLines = 1,
+              softWrap = false
+            )
+          }
+        }
+      }
 
-              // Render Gilded Surah Banner whenever a Surah begins in this segment
-              if (segment.startsSurah) {
+      // Edge-to-Edge Classic Justified Uthmani Mushaf Canvas
+      LazyColumn(
+        state = listState,
+        contentPadding = PaddingValues(
+          start = 14.dp,
+          end = 14.dp,
+          top = if (showControls) 82.dp else 8.dp,
+          bottom = if (showControls) 168.dp else 18.dp
+        ),
+        modifier = Modifier
+          .fillMaxSize()
+          .testTag("mushaf_clean_uthmani_verses")
+      ) {
+        items(flatItems, key = { it.itemKey }) { item ->
+          when (item) {
+            is MushafListItem.SpacerItem -> {
+              Spacer(modifier = Modifier.height(14.dp))
+            }
+
+            is MushafListItem.SurahBannerItem -> {
+              Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+              ) {
                 Box(
                   modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(
-                      Brush.linearGradient(
-                        if (isNightMode) {
-                          listOf(Color(0xFF0A241A), Color(0xFF0E3425))
-                        } else {
-                          listOf(EmeraldDark, Color(0xFF063323))
-                        }
-                      )
-                    )
-                    .border(1.5.dp, pageBorderGold, RoundedCornerShape(10.dp))
-                    .padding(vertical = 10.dp, horizontal = 16.dp),
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(surahBannerBg)
+                    .border(1.dp, accentEmerald.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                    .padding(vertical = 8.dp, horizontal = 14.dp),
                   contentAlignment = Alignment.Center
                 ) {
                   Text(
-                    text = segment.surahNameArabic,
-                    color = RadiantGold,
-                    fontSize = 20.sp,
+                    text = item.surahNameArabic,
+                    fontFamily = ClassicMushafFontFamily,
+                    color = if (isNightMode) StarGold else Color(0xFF143C2E),
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
                   )
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
-                if (segment.showBismillahBanner) {
+                if (item.showBismillah) {
                   Text(
-                    text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
-                    fontSize = (arabicFontSizeSp + 1).sp,
-                    fontWeight = FontWeight.Bold,
-                    color = basmalahTint,
+                    text = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ",
+                    fontFamily = ClassicMushafFontFamily,
+                    fontSize = arabicFontSizeSp.sp,
+                    color = arabicInkColor,
                     textAlign = TextAlign.Center,
-                    lineHeight = (arabicFontSizeSp + 14).sp,
+                    lineHeight = (arabicFontSizeSp * 2.0f).sp,
                     modifier = Modifier
                       .fillMaxWidth()
                       .padding(vertical = 4.dp)
                   )
-                  Spacer(modifier = Modifier.height(10.dp))
+                  Spacer(modifier = Modifier.height(6.dp))
                 }
               }
+            }
 
-              // Flowing Continuous Uthmani Arabic Text with Gilded Ayah End Markers ۝
-              val segmentText = remember(segment) {
-                buildString {
-                  segment.ayahs.forEach { ayah ->
-                    append(ayah.textArabic)
-                    append(" \u06DD${toArabicNumerals(ayah.ayahNumber)} ")
-                  }
-                }.trim()
+            is MushafListItem.SurahParagraphItem -> {
+              val paragraphAnnotated = remember(
+                item.ayahs,
+                highlightedAyahTarget,
+                isNightMode
+              ) {
+                val mapped = item.ayahs.map { ayah ->
+                  val isHit = highlightedAyahTarget?.first == ayah.surahNumber &&
+                    highlightedAyahTarget.second == ayah.ayahNumber
+                  Triple(ayah.ayahNumber, ayah.textArabic, isHit)
+                }
+                ArabicHarakaatFormatter.buildClassicMushafParagraph(
+                  verses = mapped,
+                  arabicNumeralFormatter = { num -> toArabicNumerals(num) },
+                  isNightMode = isNightMode,
+                  highlightBackground = highlightTint
+                )
               }
 
               CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 Text(
-                  text = segmentText,
+                  text = paragraphAnnotated,
+                  fontFamily = ClassicMushafFontFamily,
                   fontSize = arabicFontSizeSp.sp,
-                  fontWeight = FontWeight.Medium,
+                  fontWeight = FontWeight.Normal,
                   color = arabicInkColor,
-                  lineHeight = (arabicFontSizeSp * 1.85f).sp,
+                  lineHeight = (arabicFontSizeSp * 2.12f).sp,
                   textAlign = TextAlign.Justify,
-                  modifier = Modifier.fillMaxWidth()
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp)
                 )
               }
             }
 
-            Spacer(modifier = Modifier.height(22.dp))
-
-            // Ornate Page Footer Meta
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Text(
-                text = "الجزء ${toArabicNumerals(pageData.juzNumber)}",
-                fontSize = 12.sp,
-                color = RadiantGold,
-                fontWeight = FontWeight.Bold
+            is MushafListItem.FooterItem -> {
+              Spacer(modifier = Modifier.height(14.dp))
+              androidx.compose.material3.HorizontalDivider(
+                thickness = 0.8.dp,
+                color = subtleHairline
               )
-              Text(
-                text = "— ${toArabicNumerals(activeViewingPageNumber)} —",
-                fontSize = 15.sp,
-                color = if (isNightMode) RadiantGold else EmeraldDark,
-                fontWeight = FontWeight.Bold
-              )
-              Text(
-                text = pageData.hizbQuarter,
-                fontSize = 12.sp,
-                color = RadiantGold,
-                fontWeight = FontWeight.Bold
-              )
+              Spacer(modifier = Modifier.height(8.dp))
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Text(
+                  text = "الجزء ${toArabicNumerals(pageData.juzNumber)}",
+                  fontFamily = ClassicMushafFontFamily,
+                  fontSize = 13.sp,
+                  color = accentEmerald,
+                  fontWeight = FontWeight.Bold
+                )
+                Text(
+                  text = "— ${toArabicNumerals(activeViewingPageNumber)} —",
+                  fontFamily = ClassicMushafFontFamily,
+                  fontSize = 15.sp,
+                  color = chromeTextColor,
+                  fontWeight = FontWeight.Bold
+                )
+                Text(
+                  text = pageData.hizbQuarter,
+                  fontFamily = ClassicMushafFontFamily,
+                  fontSize = 13.sp,
+                  color = accentEmerald,
+                  fontWeight = FontWeight.Bold
+                )
+              }
             }
           }
         }
       }
     }
 
-    // Subtle floating badge when full-screen controls are hidden on tap
-    AnimatedVisibility(
-      visible = !showControls,
-      enter = fadeIn(),
-      exit = fadeOut(),
-      modifier = Modifier
-        .align(Alignment.BottomCenter)
-        .padding(bottom = 14.dp)
-    ) {
-      Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = chromeBarColor.copy(alpha = 0.78f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, pageBorderGold.copy(alpha = 0.45f)),
-        modifier = Modifier.testTag("mushaf_hidden_hud_pill")
-      ) {
-        Text(
-          text = "Page $activeViewingPageNumber / 604 • Tap screen for controls",
-          color = Color.White.copy(alpha = 0.9f),
-          fontSize = 11.sp,
-          fontWeight = FontWeight.Medium,
-          modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-        )
-      }
-    }
-
-    // Collapsible Top Bar: Close, Surah/Juz Meta, Font Size & Day/Night Mode Toggle
+    // Collapsible Arabic-Only Top Bar: Close, Surah/Juz, Search, Day/Night Toggle, Font Size
     AnimatedVisibility(
       visible = showControls,
       enter = fadeIn() + slideInVertically { -it },
@@ -1074,7 +1124,7 @@ private fun FullPageArabicMushafView(
       modifier = Modifier.align(Alignment.TopCenter)
     ) {
       Surface(
-        color = chromeBarColor.copy(alpha = 0.96f),
+        color = chromeBg.copy(alpha = 0.97f),
         shadowElevation = 6.dp,
         modifier = Modifier
           .fillMaxWidth()
@@ -1083,18 +1133,18 @@ private fun FullPageArabicMushafView(
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 6.dp),
+            .padding(horizontal = 4.dp, vertical = 6.dp),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
           IconButton(
             onClick = onCloseReader,
-            modifier = Modifier.testTag("mushaf_close_btn")
+            modifier = Modifier.size(48.dp).testTag("mushaf_close_btn")
           ) {
             Icon(
               imageVector = Icons.Default.Close,
-              contentDescription = "Close Full-Screen Quran",
-              tint = RadiantGold
+              contentDescription = "إغلاق المصحف",
+              tint = accentEmerald
             )
           }
 
@@ -1104,63 +1154,35 @@ private fun FullPageArabicMushafView(
           ) {
             Text(
               text = pageData.surahNameArabic,
-              style = MaterialTheme.typography.titleMedium,
+              fontFamily = ClassicMushafFontFamily,
               fontWeight = FontWeight.Bold,
-              color = RadiantGold,
-              fontSize = 16.sp,
+              color = chromeTextColor,
+              fontSize = 17.sp,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis
             )
             Text(
-              text = "${pageData.surahNameEnglish} • Juz ${pageData.juzNumber} • Pg $activeViewingPageNumber/604",
-              style = MaterialTheme.typography.labelSmall,
-              color = Color.White.copy(alpha = 0.85f),
-              fontSize = 10.5.sp,
+              text = "الجزء ${toArabicNumerals(pageData.juzNumber)} • صفحة ${toArabicNumerals(activeViewingPageNumber)} / ٦٠٤",
+              fontFamily = ClassicMushafFontFamily,
+              color = accentEmerald,
+              fontSize = 11.5.sp,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis
             )
           }
 
           Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(
-              shape = RoundedCornerShape(8.dp),
-              color = Color.White.copy(alpha = 0.1f),
+            IconButton(
+              onClick = { showSearchModal = true },
               modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable {
-                  val nextSize = (arabicFontSizeSp - 2).coerceAtLeast(18)
-                  arabicFontSizeSp = nextSize
-                  AlarmPreferences.setQuranFontSizeSp(context, nextSize)
-                }
+                .size(42.dp)
+                .testTag("mushaf_open_search_btn")
             ) {
-              Text(
-                text = "A-",
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 6.dp)
-              )
-            }
-
-            Spacer(modifier = Modifier.width(4.dp))
-
-            Surface(
-              shape = RoundedCornerShape(8.dp),
-              color = Color.White.copy(alpha = 0.1f),
-              modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable {
-                  val nextSize = (arabicFontSizeSp + 2).coerceAtMost(30)
-                  arabicFontSizeSp = nextSize
-                  AlarmPreferences.setQuranFontSizeSp(context, nextSize)
-                }
-            ) {
-              Text(
-                text = "A+",
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 6.dp)
+              Icon(
+                imageVector = Icons.Default.Search,
+                contentDescription = "بحث في القرآن",
+                tint = accentEmerald,
+                modifier = Modifier.size(20.dp)
               )
             }
 
@@ -1170,12 +1192,59 @@ private fun FullPageArabicMushafView(
                 isNightMode = nextMode
                 AlarmPreferences.setQuranNightMode(context, nextMode)
               },
-              modifier = Modifier.testTag("mushaf_theme_toggle_btn")
+              modifier = Modifier
+                .size(42.dp)
+                .testTag("mushaf_theme_toggle_btn")
             ) {
               Icon(
                 imageVector = if (isNightMode) Icons.Default.LightMode else Icons.Default.DarkMode,
-                contentDescription = if (isNightMode) "Switch to Day Reading Mode" else "Switch to Night Reading Mode",
-                tint = RadiantGold
+                contentDescription = if (isNightMode) "الوضع النهاري" else "الوضع الليلي",
+                tint = accentEmerald,
+                modifier = Modifier.size(20.dp)
+              )
+            }
+
+            Surface(
+              shape = RoundedCornerShape(8.dp),
+              color = subtleHairline.copy(alpha = 0.7f),
+              modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable {
+                  val nextSize = (arabicFontSizeSp - 2).coerceAtLeast(18)
+                  arabicFontSizeSp = nextSize
+                  AlarmPreferences.setQuranFontSizeSp(context, nextSize)
+                }
+            ) {
+              Text(
+                text = "أ-",
+                fontFamily = ClassicMushafFontFamily,
+                color = chromeTextColor,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+              )
+            }
+
+            Spacer(modifier = Modifier.width(4.dp))
+
+            Surface(
+              shape = RoundedCornerShape(8.dp),
+              color = subtleHairline.copy(alpha = 0.7f),
+              modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable {
+                  val nextSize = (arabicFontSizeSp + 2).coerceAtMost(34)
+                  arabicFontSizeSp = nextSize
+                  AlarmPreferences.setQuranFontSizeSp(context, nextSize)
+                }
+            ) {
+              Text(
+                text = "أ+",
+                fontFamily = ClassicMushafFontFamily,
+                color = chromeTextColor,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
               )
             }
           }
@@ -1183,7 +1252,7 @@ private fun FullPageArabicMushafView(
       }
     }
 
-    // Collapsible Bottom Control Bar (Page Navigation across 1..604 & Mark Day Complete)
+    // Collapsible Arabic-Only Bottom Control Bar
     AnimatedVisibility(
       visible = showControls,
       enter = fadeIn() + slideInVertically { it },
@@ -1191,7 +1260,7 @@ private fun FullPageArabicMushafView(
       modifier = Modifier.align(Alignment.BottomCenter)
     ) {
       Surface(
-        color = chromeBarColor.copy(alpha = 0.96f),
+        color = chromeBg.copy(alpha = 0.97f),
         shadowElevation = 8.dp,
         modifier = Modifier
           .fillMaxWidth()
@@ -1210,32 +1279,30 @@ private fun FullPageArabicMushafView(
             IconButton(
               onClick = { onPageChange(activeViewingPageNumber - 1) },
               enabled = activeViewingPageNumber > 1,
-              modifier = Modifier.size(40.dp).testTag("mushaf_prev_page_btn")
+              modifier = Modifier.size(44.dp).testTag("mushaf_prev_page_btn")
             ) {
               Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Previous Page",
-                tint = if (activeViewingPageNumber > 1) RadiantGold else Color.Gray
+                contentDescription = "الصفحة السابقة",
+                tint = if (activeViewingPageNumber > 1) accentEmerald else Color.Gray
               )
             }
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
               Text(
-                text = if (isWithinDailySplit) {
-                  "Portion Page ${(activeViewingPageNumber - split.startPage) + 1} of ${split.totalPages} (Pg $activeViewingPageNumber)"
-                } else {
-                  "Madani Mushaf • Page $activeViewingPageNumber of 604"
-                },
-                color = Color.White,
+                text = "الصفحة ${toArabicNumerals(activeViewingPageNumber)} من ٦٠٤",
+                fontFamily = ClassicMushafFontFamily,
+                color = chromeTextColor,
                 fontWeight = FontWeight.Bold,
-                fontSize = 12.5.sp,
+                fontSize = 13.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
               )
               Text(
-                text = "Day ${split.dayNumber} Split (Pages ${split.startPage}–${split.endPage})",
-                color = RadiantGold,
-                fontSize = 10.5.sp,
+                text = "الجزء ${toArabicNumerals(pageData.juzNumber)} • ${pageData.hizbQuarter}",
+                fontFamily = ClassicMushafFontFamily,
+                color = accentEmerald,
+                fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
               )
@@ -1244,12 +1311,12 @@ private fun FullPageArabicMushafView(
             IconButton(
               onClick = { onPageChange(activeViewingPageNumber + 1) },
               enabled = activeViewingPageNumber < QuranKhatmPlanCatalogue.TOTAL_MUSHAF_PAGES,
-              modifier = Modifier.size(40.dp).testTag("mushaf_next_page_btn")
+              modifier = Modifier.size(44.dp).testTag("mushaf_next_page_btn")
             ) {
               Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = "Next Page",
-                tint = if (activeViewingPageNumber < QuranKhatmPlanCatalogue.TOTAL_MUSHAF_PAGES) RadiantGold else Color.Gray
+                contentDescription = "الصفحة التالية",
+                tint = if (activeViewingPageNumber < QuranKhatmPlanCatalogue.TOTAL_MUSHAF_PAGES) accentEmerald else Color.Gray
               )
             }
           }
@@ -1259,9 +1326,9 @@ private fun FullPageArabicMushafView(
             onValueChange = { onPageChange(it.toInt()) },
             valueRange = 1f..604f,
             colors = SliderDefaults.colors(
-              thumbColor = RadiantGold,
-              activeTrackColor = RadiantGold,
-              inactiveTrackColor = Color.White.copy(alpha = 0.2f)
+              thumbColor = accentEmerald,
+              activeTrackColor = accentEmerald,
+              inactiveTrackColor = subtleHairline
             ),
             modifier = Modifier.fillMaxWidth()
           )
@@ -1269,23 +1336,25 @@ private fun FullPageArabicMushafView(
           Button(
             onClick = onToggleDayComplete,
             colors = ButtonDefaults.buttonColors(
-              containerColor = if (isDayCompleted) EmeraldGreen else RadiantGold,
-              contentColor = Color.Black
+              containerColor = if (isDayCompleted) EmeraldGreen else accentEmerald,
+              contentColor = Color.White
             ),
             shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth().height(42.dp)
+            modifier = Modifier.fillMaxWidth().height(46.dp)
           ) {
             Icon(
               imageVector = if (isDayCompleted) Icons.Default.CheckCircle else Icons.Default.Check,
               contentDescription = null,
-              tint = if (isDayCompleted) Color.White else Color.Black,
+              tint = Color.White,
               modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-              text = if (isDayCompleted) "Day ${split.dayNumber} Completed ✓" else "Mark Day ${split.dayNumber} Complete",
+              text = if (isDayCompleted) "تم إتمام ورد اليوم ✓" else "إتمام ورد اليوم",
+              fontFamily = ClassicMushafFontFamily,
               fontWeight = FontWeight.Bold,
-              color = if (isDayCompleted) Color.White else Color.Black,
+              fontSize = 15.sp,
+              color = Color.White,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis
             )
@@ -1294,6 +1363,20 @@ private fun FullPageArabicMushafView(
       }
     }
   }
+}
+
+private sealed class MushafListItem(val itemKey: String) {
+  class SpacerItem(key: String) : MushafListItem(key)
+  class SurahBannerItem(
+    key: String,
+    val surahNameArabic: String,
+    val showBismillah: Boolean
+  ) : MushafListItem(key)
+  class SurahParagraphItem(
+    key: String,
+    val ayahs: List<QuranAyah>
+  ) : MushafListItem(key)
+  class FooterItem(key: String) : MushafListItem(key)
 }
 
 private data class SurahPageSegment(

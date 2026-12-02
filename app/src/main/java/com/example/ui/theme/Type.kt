@@ -24,6 +24,17 @@ val PlusJakartaSansFontFamily = FontFamily(
   Font(R.font.plus_jakarta_sans, FontWeight.Bold)
 )
 
+val AmiriQuranFontFamily = FontFamily(
+  Font(R.font.amiri, FontWeight.Normal),
+  Font(R.font.amiri, FontWeight.Medium),
+  Font(R.font.amiri, FontWeight.Bold)
+)
+
+val ClassicMushafFontFamily = FontFamily(
+  Font(R.font.amiri_quran, FontWeight.Normal),
+  Font(R.font.amiri_quran, FontWeight.Bold)
+)
+
 val Typography = Typography(
   displayLarge = TextStyle(
     fontFamily = OutfitFontFamily,

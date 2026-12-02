@@ -29,6 +29,7 @@ object NotificationScheduler {
   const val REQ_SUHOOR = 901
   const val REQ_IFTAR = 902
   const val REQ_NIGHTLY_SURAHS = 950
+  const val REQ_DAILY_ACCOUNTABILITY = 960
   const val REQ_DAILY_VERSE = 999
 
   fun canScheduleExactAlarms(context: Context): Boolean {
@@ -129,6 +130,17 @@ object NotificationScheduler {
       scheduleDailyVerseAlarm(context, nowMillis = nowMillis)
     } else {
       cancelDailyVerse(context)
+    }
+
+    if (AlarmPreferences.isDailyAccountabilityEnabled(context)) {
+      scheduleDailyAccountabilityAlarm(
+        context = context,
+        schedule = todaySchedule,
+        tomorrowSchedule = tomorrowSchedule,
+        nowMillis = nowMillis
+      )
+    } else {
+      cancelDailyAccountability(context)
     }
   }
 
@@ -581,6 +593,62 @@ object NotificationScheduler {
   fun cancelDailyVerse(context: Context) {
     val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
     cancelIntent(context, alarmManager, REQ_DAILY_VERSE, PrayerAlarmReceiver.ACTION_DAILY_VERSE)
+  }
+
+  /**
+   * Schedules the nightly Daily Accountability Tracker notification 30 minutes after Isha.
+   */
+  fun scheduleDailyAccountabilityAlarm(
+    context: Context,
+    schedule: DayPrayerSchedule,
+    tomorrowSchedule: DayPrayerSchedule? = null,
+    offsetMinutesAfterIsha: Int = 30,
+    nowMillis: Long = System.currentTimeMillis()
+  ) {
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+    val todayIsha = schedule.prayers.find { it.prayer == PrayerName.ISHA } ?: return
+    val tomorrowIsha = tomorrowSchedule?.prayers?.find { it.prayer == PrayerName.ISHA }
+
+    val targetCal = Calendar.getInstance().apply {
+      timeInMillis = nowMillis
+      set(Calendar.HOUR_OF_DAY, todayIsha.hour)
+      set(Calendar.MINUTE, todayIsha.minute)
+      set(Calendar.SECOND, 0)
+      set(Calendar.MILLISECOND, 0)
+      add(Calendar.MINUTE, offsetMinutesAfterIsha)
+      if (timeInMillis <= nowMillis) {
+        timeInMillis = nowMillis
+        add(Calendar.DAY_OF_YEAR, 1)
+        set(Calendar.HOUR_OF_DAY, tomorrowIsha?.hour ?: todayIsha.hour)
+        set(Calendar.MINUTE, tomorrowIsha?.minute ?: todayIsha.minute)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+        add(Calendar.MINUTE, offsetMinutesAfterIsha)
+      }
+    }
+
+    val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+      action = PrayerAlarmReceiver.ACTION_DAILY_ACCOUNTABILITY
+    }
+    val pendingIntent = PendingIntent.getBroadcast(
+      context,
+      REQ_DAILY_ACCOUNTABILITY,
+      intent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    setExactOrStandardAlarm(alarmManager, targetCal.timeInMillis, pendingIntent)
+    Log.d(TAG, "Daily Accountability Tracker scheduled for ${targetCal.time}")
+  }
+
+  fun cancelDailyAccountability(context: Context) {
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+    cancelIntent(
+      context,
+      alarmManager,
+      REQ_DAILY_ACCOUNTABILITY,
+      PrayerAlarmReceiver.ACTION_DAILY_ACCOUNTABILITY
+    )
   }
 
   private fun cancelIntent(

@@ -20,6 +20,7 @@ class SurahAudioService : Service() {
   companion object {
     private const val TAG = "SurahAudioService"
     const val CHANNEL_ID = "noor_surah_playback_channel"
+    const val SILENT_PLAYBACK_CHANNEL_ID = "noor_surah_silent_playback_channel"
     const val NOTIFICATION_ID = 7771
     const val NOTIFICATION_ID_ADHAN = 7772
 
@@ -32,15 +33,21 @@ class SurahAudioService : Service() {
 
     const val EXTRA_SURAH_NAME = "EXTRA_SURAH_NAME"
     const val EXTRA_PRAYER_NAME = "EXTRA_PRAYER_NAME"
+    const val EXTRA_QARI_NAME = "EXTRA_QARI_NAME"
 
     fun startService(context: Context, surah: SurahAudioInfo) {
       val intent = Intent(context, SurahAudioService::class.java).apply {
         putExtra(EXTRA_SURAH_NAME, "${surah.englishName} (${surah.arabicName})")
+        putExtra(EXTRA_QARI_NAME, surah.recitationQari)
       }
       safeStartForegroundService(context, intent)
     }
 
     fun startAdhan(context: Context, prayerName: String): Boolean {
+      if (!SystemAudioPolicy.canPlayAutomatedReminderAudio(context)) {
+        Log.d(TAG, "Adhan audio suppressed by device Silent/Vibrate/DND or muted notification volume")
+        return false
+      }
       val intent = Intent(context, SurahAudioService::class.java).apply {
         action = ACTION_PLAY_ADHAN
         putExtra(EXTRA_PRAYER_NAME, prayerName)
@@ -75,6 +82,10 @@ class SurahAudioService : Service() {
     }
 
     fun startNightlySurahs(context: Context): Boolean {
+      if (!SystemAudioPolicy.canPlayAutomatedReminderAudio(context)) {
+        Log.d(TAG, "Nightly Surah auto-play suppressed by device Silent/Vibrate/DND")
+        return false
+      }
       val intent = Intent(context, SurahAudioService::class.java).apply {
         action = ACTION_PLAY_NIGHTLY_SURAHS
       }
@@ -82,6 +93,10 @@ class SurahAudioService : Service() {
     }
 
     fun startFridayKahf(context: Context): Boolean {
+      if (!SystemAudioPolicy.canPlayAutomatedReminderAudio(context)) {
+        Log.d(TAG, "Friday Kahf auto-play suppressed by device Silent/Vibrate/DND")
+        return false
+      }
       val intent = Intent(context, SurahAudioService::class.java).apply {
         action = ACTION_PLAY_FRIDAY_KAHF
       }
@@ -113,6 +128,7 @@ class SurahAudioService : Service() {
   }
 
   private var surahTitle: String = "Surah Recitation"
+  private var qariName: String = "Mishary Rashid Alafasy"
 
   override fun onCreate() {
     super.onCreate()
@@ -176,6 +192,10 @@ class SurahAudioService : Service() {
         if (!name.isNullOrBlank()) {
           surahTitle = name
         }
+        val qari = intent.getStringExtra(EXTRA_QARI_NAME)
+        if (!qari.isNullOrBlank()) {
+          qariName = qari
+        }
         if (!safeStartForeground(NOTIFICATION_ID, buildNotification())) {
           stopSelf()
           return START_NOT_STICKY
@@ -205,16 +225,27 @@ class SurahAudioService : Service() {
 
   private fun createNotificationChannel() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      val channel = NotificationChannel(
+      val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      val alarmChannel = NotificationChannel(
         CHANNEL_ID,
-        "Noor Audio Playback",
+        "Noor Scheduled Adhan & Surah Alerts",
         NotificationManager.IMPORTANCE_HIGH
       ).apply {
-        description = "Controls for background Adhan and Quranic audio recitation (100% Offline)"
+        description = "Alerts for scheduled Adhan and nightly/Friday Surah alarms"
         setShowBadge(false)
       }
-      val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-      manager.createNotificationChannel(channel)
+      val silentChannel = NotificationChannel(
+        SILENT_PLAYBACK_CHANNEL_ID,
+        "Noor Audio Controls",
+        NotificationManager.IMPORTANCE_LOW
+      ).apply {
+        description = "Silent playback controls without notification sound"
+        setSound(null, null)
+        enableVibration(false)
+        setShowBadge(false)
+      }
+      manager.createNotificationChannel(alarmChannel)
+      manager.createNotificationChannel(silentChannel)
     }
   }
 
@@ -295,6 +326,7 @@ class SurahAudioService : Service() {
       .setContentText("Reciter: Mishary Rashid Alafasy • 100% Offline Audio")
       .setContentIntent(contentIntent)
       .setOngoing(true)
+      .setOnlyAlertOnce(true)
       .addAction(stopAction)
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
       .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -332,6 +364,7 @@ class SurahAudioService : Service() {
       .setContentText("Reciter: Mishary Rashid Alafasy • 100% Offline Audio")
       .setContentIntent(contentIntent)
       .setOngoing(true)
+      .setOnlyAlertOnce(true)
       .addAction(stopAction)
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
       .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -376,12 +409,14 @@ class SurahAudioService : Service() {
       stopIntent
     )
 
-    return NotificationCompat.Builder(this, CHANNEL_ID)
+    return NotificationCompat.Builder(this, SILENT_PLAYBACK_CHANNEL_ID)
       .setSmallIcon(R.drawable.ic_stat_noor)
       .setContentTitle(surahTitle)
-      .setContentText("Qari: Mishary Rashid Alafasy • 100% Offline Audio")
+      .setContentText("Qari: $qariName • Offline Ready")
       .setContentIntent(contentIntent)
       .setOngoing(isPlaying)
+      .setOnlyAlertOnce(true)
+      .setSilent(true)
       .addAction(playPauseAction)
       .addAction(stopAction)
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

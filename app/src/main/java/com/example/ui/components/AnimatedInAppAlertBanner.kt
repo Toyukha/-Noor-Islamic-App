@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -61,7 +62,8 @@ enum class AlertType {
   SOLAH_EXACT,
   ADHKAR_REMINDER,
   DAILY_VERSE,
-  SURAH_RECITATION
+  SURAH_RECITATION,
+  DAILY_ACCOUNTABILITY
 }
 
 data class InAppAlert(
@@ -97,6 +99,7 @@ data class FloatingAlertPayload(
     AlertType.IFTAR_FASTING -> Icons.Default.WbSunny
     AlertType.QURAN_RECITE, AlertType.SURAH_RECITATION -> Icons.AutoMirrored.Filled.MenuBook
     AlertType.ADHKAR_REMINDER, AlertType.DAILY_VERSE -> Icons.Default.AutoAwesome
+    AlertType.DAILY_ACCOUNTABILITY -> Icons.Default.CheckCircle
   }
 
   fun putIntoIntent(intent: Intent): Intent {
@@ -161,11 +164,12 @@ data class FloatingAlertPayload(
         AlertType.ADHKAR_REMINDER -> "ADHKAR REMEMBRANCE"
         AlertType.DAILY_VERSE -> "DAILY TADABBUR"
         AlertType.SURAH_RECITATION -> "SUNNAH RECITATION"
+        AlertType.DAILY_ACCOUNTABILITY -> "NIGHTLY ACCOUNTABILITY"
       }
       val defaultTab = when (alert.type) {
         AlertType.QURAN_RECITE, AlertType.SURAH_RECITATION -> "QURAN"
         AlertType.DAILY_VERSE -> "TADABBUR"
-        AlertType.ADHKAR_REMINDER -> "TRACKER"
+        AlertType.ADHKAR_REMINDER, AlertType.DAILY_ACCOUNTABILITY -> "TRACKER"
         else -> "TODAY"
       }
       return FloatingAlertPayload(
